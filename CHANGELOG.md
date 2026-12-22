@@ -6,9 +6,16 @@ Every user-visible change from the original HTML paste through today. Versions a
 - **y** — feature the user can see
 - **z** — fix, deploy, copy, CI
 
-Repo: [miltoncwlam/transithelper](https://github.com/miltoncwlam/transithelper). Checkout: `git checkout v2.4.0`. Current: **3.9.4**.
+Repo: [miltoncwlam/transithelper](https://github.com/miltoncwlam/transithelper). Checkout: `git checkout v2.4.0`. Current: **3.9.5**.
 
 The long TransitBuddy chat had **272 user messages**. System pings (“restart dev server”, “inform the user”) are not versions. Every real request that landed in code is below, including work that was later squashed into one git commit.
+
+---
+
+## 3.9.5 — 2026-12-22
+
+### Fixed
+- **Live 規劃 still said the timetable was loading.** 3.9.4 shipped the bundled headway snapshot, but the server looked for it next to the compiled function file, so the cold request waited 40 seconds and returned no trips. Plan now reads `00-required/gtfs-schedule.json.gz` from the app directory.
 
 ---
 

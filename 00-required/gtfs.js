@@ -14,7 +14,10 @@ const INDEX_VERSION = 2;
 const DIR = path.join(os.tmpdir(), 'transitbuddy-gtfs');
 const ZIP = path.join(DIR, 'gtfs.zip');
 const INDEX = path.join(DIR, 'schedule.json');
-const BUNDLED = path.join(path.dirname(fileURLToPath(import.meta.url)), 'gtfs-schedule.json.gz');
+const BUNDLED_PATHS = [
+  path.join(process.cwd(), '00-required', 'gtfs-schedule.json.gz'),
+  path.join(path.dirname(fileURLToPath(import.meta.url)), 'gtfs-schedule.json.gz')
+];
 
 let index = null;
 let loading = null;
@@ -253,10 +256,12 @@ async function buildIndex() {
 }
 
 async function readBundledIndex() {
-  try {
-    const raw = JSON.parse(gunzipSync(await readFile(BUNDLED)).toString('utf8'));
-    if (raw?.version === INDEX_VERSION && raw?.rows?.length) return raw;
-  } catch {}
+  for (const file of BUNDLED_PATHS) {
+    try {
+      const raw = JSON.parse(gunzipSync(await readFile(file)).toString('utf8'));
+      if (raw?.version === INDEX_VERSION && raw?.rows?.length) return raw;
+    } catch {}
+  }
   return null;
 }
 
