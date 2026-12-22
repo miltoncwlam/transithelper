@@ -7,7 +7,7 @@ import { gmbLookup } from '@/00-required/gmb.js';
 import { keepFromDirectory, keepFromServices, probeKmbRoute, searchLive } from '@/lib/searchLive.js';
 
 const BUDGET_MS = 6500;
-const GMB_MS = 12000;
+const GMB_MS = 14000;
 
 function hasGmbKeep(keep) {
   return (keep || []).some((z) => String(z.service?.co || '').toUpperCase() === 'GMB' && z.service?.gmb_route_id);

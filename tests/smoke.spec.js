@@ -32,6 +32,14 @@ test('guide and user manual', async ({ page, request }) => {
   await expect(page.locator('.guide')).toContainText(/錯過了|If you miss it/);
   await expect(page.locator('.guide')).toContainText(/就乘這一程|Take this trip/);
   await expect(page.locator('.guide')).not.toContainText(/不限於三分鐘|not limited to three minutes/);
+  await expect(page.locator('.guide')).toContainText(/資料來源|Data sources/);
+  await expect(page.locator('.app-sources')).toContainText(/OpenStreetMap/);
+  await page.getByRole('button', { name: /關閉說明|Close guide/ }).click();
+  await expect(page.locator('.panel.active .guide')).toHaveCount(0);
+  await page.getByRole('button', { name: /使用說明|Guide/ }).click();
+  await expect(page.locator('.guide h2')).toContainText(/使用說明|How to use/);
+  await page.getByRole('tab', { name: /巴士|Bus/ }).click();
+  await expect(page.locator('.panel.active .guide')).toHaveCount(0);
   const pdf = await request.get('/user-manual.pdf');
   expect(pdf.ok()).toBeTruthy();
   expect(pdf.headers()['content-type'] || '').toMatch(/pdf/);

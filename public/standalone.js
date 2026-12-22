@@ -2800,7 +2800,8 @@
   function paintGuide() {
     const guide = (typeof GUIDE !== 'undefined' && GUIDE[S.lang]) ? GUIDE[S.lang] : GUIDE?.zh;
     if (!$('guideCard') || !guide) return;
-    $('guideCard').innerHTML = `<h2 class="text-lg font-bold">${esc(guide.title)}</h2><p class="muted mt-2">${esc(guide.intro)}</p><p class="mt-3"><a class="tab" href="/user-manual.pdf" target="_blank" rel="noreferrer">${esc(guide.pdf)}</a></p>${guide.sections.map((section) => `<div class="mt-4"><h3 class="font-bold">${esc(section.h)}</h3>${section.p.map((para) => `<p class="muted mt-2">${esc(para)}</p>`).join('')}</div>`).join('')}`;
+    $('guideCard').innerHTML = `<div class="row-actions" style="justify-content:space-between;align-items:center"><h2 class="text-lg font-bold">${esc(guide.title)}</h2><button class="tab" type="button" id="guideClose">${esc(guide.close || t('guideClose') || '')}</button></div><p class="muted mt-2">${esc(guide.intro)}</p><p class="mt-3"><a class="tab" href="/user-manual.pdf" target="_blank" rel="noreferrer">${esc(guide.pdf)}</a></p>${guide.sections.map((section) => `<div class="mt-4"><h3 class="font-bold">${esc(section.h)}</h3>${section.p.map((para) => `<p class="muted mt-2">${esc(para)}</p>`).join('')}</div>`).join('')}`;
+    if ($('guideClose')) $('guideClose').onclick = () => tabs('arrivals');
   }
 
   function auto() {
@@ -2819,7 +2820,7 @@
     paintGuide();
     await refreshDynamic();
   };
-  if ($('guideBtn')) $('guideBtn').onclick = () => tabs('guide');
+  if ($('guideBtn')) $('guideBtn').onclick = () => tabs(S.tab === 'guide' ? 'arrivals' : 'guide');
   $('arrivalFind').onclick = () => choices('arrivalVariants', $('arrivalRoute').value, pickA);
   $('firstFind').onclick = () => choices('firstVariants', $('firstRoute').value, pickF);
   $('destinationFind').onclick = dest;

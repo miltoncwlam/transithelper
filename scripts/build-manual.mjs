@@ -47,12 +47,6 @@ const html = `<!doctype html>
   </style>
 </head>
 <body>
-  <div class="cover">
-    <h1 style="page-break-before:avoid">TransitBuddy 使用手冊</h1>
-    <p class="lead">香港巴士、專線小巴、嶼巴、港鐵實時到站與轉乘。預設繁體中文。本 PDF 有完整中文及英文。</p>
-    <p class="honesty">無需登入。只顯示營辦商公布的實時班次；沒有就會寫沒有，不會編造到站時間或車費。</p>
-    <p class="muted">應用程式內「使用說明」是精簡版；本檔為完整手冊。畫面右上角可切換 English。</p>
-  </div>
   ${sectionHtml('zh')}
   ${sectionHtml('en')}
 </body>

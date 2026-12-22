@@ -76,12 +76,45 @@ function clockHkt(ms) {
   return `${num('hour')}:${num('minute')}`;
 }
 
+const GTFS_WAIT_MS = 18000;
+const TDAS_PLAN_TIMEOUT_MS = 1500;
+const TDAS_PLAN_CALLS = 8;
+const TDAS_PLAN_MISSES = 2;
+
+async function waitForGtfs(ms) {
+  const loaded = await Promise.race([
+    startGtfsLoad(),
+    new Promise((resolve) => setTimeout(() => resolve(null), ms))
+  ]);
+  return !!(loaded?.rows?.length);
+}
+
+function planTdasBudget() {
+  return { calls: 0, misses: 0 };
+}
+
+function tdasBudgetAllows(budget) {
+  if (!budget) return true;
+  return budget.calls < TDAS_PLAN_CALLS && budget.misses < TDAS_PLAN_MISSES;
+}
+
+function noteTdasBudget(budget, hit) {
+  if (!budget) return;
+  budget.calls += 1;
+  if (hit?.ms) budget.misses = 0;
+  else budget.misses += 1;
+}
+
 async function rideEstimate(cache, fromStop, toStop, departAtMs, scheduledMs, opts) {
   const metres = metresBetween(fromStop, toStop);
   const estimateRide = opts.estimateRide || ((...args) => estimateRideMs(...args));
   let tdas = null;
-  if (Number.isFinite(metres) && metres >= LONG_HOP_M) {
-    tdas = await estimateRide(cache, fromStop, toStop, departAtMs, opts.tdasOpts || {});
+  if (Number.isFinite(metres) && metres >= LONG_HOP_M && tdasBudgetAllows(opts.tdasBudget)) {
+    tdas = await estimateRide(cache, fromStop, toStop, departAtMs, {
+      ...(opts.tdasOpts || {}),
+      signal: opts.tdasOpts?.signal || AbortSignal.timeout(opts.tdasTimeoutMs || TDAS_PLAN_TIMEOUT_MS)
+    });
+    noteTdasBudget(opts.tdasBudget, tdas);
   }
   // Car speed may show a jam (slower than the published section). It must not
   // invent a bus that is faster than the timetable section.
@@ -146,7 +179,15 @@ export async function planPretrip(cache, stopMap, allStops, routes, body, opts =
 
   const when = parseHktWhen(body?.arriveBy, body?.date, body?.arriveBy) || parseHktWhen(null, body?.date, '08:00');
   if (!when) return { options: [], emptyReason: 'incomplete', observedOnly: false };
-  if (opts.skipGtfs !== true) await startGtfsLoad();
+  if (opts.skipGtfs !== true) {
+    const ready = await waitForGtfs(opts.gtfsWaitMs || GTFS_WAIT_MS);
+    if (!ready) return { options: [], emptyReason: 'timetable_loading', observedOnly: false };
+  }
+  const rideOpts = {
+    ...opts,
+    tdasBudget: opts.tdasBudget || planTdasBudget(),
+    tdasTimeoutMs: opts.tdasTimeoutMs || TDAS_PLAN_TIMEOUT_MS
+  };
   const arriveByMs = body?.arriveBy ? when.getTime() : null;
   const departAtMs = arriveByMs || when.getTime();
 
@@ -188,7 +229,7 @@ export async function planPretrip(cache, stopMap, allStops, routes, body, opts =
     }
     const wait = waitFromHeadway(headwaySec);
     const scheduled = sectionMs(scheduledTripMs(first), boardIdx, destIdx, stops.length);
-    const ride = await rideEstimate(cache, stops[boardIdx], stops[destIdx], departAtMs, scheduled, opts);
+    const ride = await rideEstimate(cache, stops[boardIdx], stops[destIdx], departAtMs, scheduled, rideOpts);
     if (!ride) {
       sawNoDuration = true;
       continue;
@@ -262,7 +303,7 @@ export async function planPretrip(cache, stopMap, allStops, routes, body, opts =
       firstStops[alightIdx],
       departAtMs,
       sectionMs(scheduledTripMs(first), boardIdx, alightIdx, firstStops.length),
-      opts
+      rideOpts
     );
     const ride2 = await rideEstimate(
       cache,
@@ -270,7 +311,7 @@ export async function planPretrip(cache, stopMap, allStops, routes, body, opts =
       secondStops[destIdx],
       departAtMs,
       sectionMs(scheduledTripMs(second), onIdx, destIdx, secondStops.length),
-      opts
+      rideOpts
     );
     if (!ride1 || !ride2) {
       sawNoDuration = true;

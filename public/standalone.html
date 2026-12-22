@@ -527,6 +527,7 @@ globalThis.I18N = {
     pretripJam: '擠塞（估計）',
     pretripNoService: '這天沒有公布班次',
     pretripNoDuration: '沒有編定車程，也沒有交通估計',
+    pretripTimetableLoading: '編定班次仍在載入。請稍後再估計出門時間。',
     pretripEmpty: '找不到這天由起點到終點的編定班次。',
     pretripNotLive: '這不是實時班次。',
     transferFind: '顯示即將開出班次',
@@ -687,6 +688,10 @@ globalThis.I18N = {
     homeSaveLocal: '伺服器未能儲存，已保存在這部裝置。',
     homeSaveFail: '未能儲存路線。',
     guideBtn: '使用說明',
+    guideClose: '關閉說明',
+    serviceType: (n) => `班次 ${n}`,
+    sources: '實時到站來自運輸署及營辦商公開資料：九巴／龍運 data.etabus.gov.hk、城巴及港鐵巴士、嶼巴、專線小巴 data.etagmb.gov.hk、港鐵及輕鐵。車費來自運輸署分段表。地圖 © OpenStreetMap。沒有公布的時間不會補上，也不會顯示虛構的最後更新時間。',
+    privacyNote: '無需登入。定位只在這部裝置用來找附近站，不會建立帳戶。我的回家路線只存在這部裝置。',
     playgroundBtn: '路線地圖',
     playgroundHeading: '路線地圖練習場',
     playgroundHelp: '用地圖畫出運輸署公布的巴士走線（與 hkbus.app 同一來源）。找不到官方走線時才改用站與站直線，不會編造路線。',
@@ -797,6 +802,7 @@ globalThis.I18N = {
     pretripJam: 'Congestion (est.)',
     pretripNoService: 'No published trips that day',
     pretripNoDuration: 'No timetable duration and no traffic estimate',
+    pretripTimetableLoading: 'The timetable is still loading. Estimate the leave-home time again in a moment.',
     pretripEmpty: 'No published trip was found from start to destination that day.',
     pretripNotLive: 'This is not a live arrival.',
     transferFind: 'Show upcoming buses',
@@ -957,6 +963,10 @@ globalThis.I18N = {
     homeSaveLocal: 'Saved on this device. The server could not store it.',
     homeSaveFail: 'Could not save this route.',
     guideBtn: 'Guide',
+    guideClose: 'Close guide',
+    serviceType: (n) => `Service ${n}`,
+    sources: 'Live arrivals come from Transport Department and operator open data: KMB / Long Win data.etabus.gov.hk, Citybus and MTR Bus, NLB, green minibuses data.etagmb.gov.hk, MTR and Light Rail. Fares come from Transport Department section tables. Map © OpenStreetMap. An unpublished time is left empty. The app does not invent a last-updated stamp.',
+    privacyNote: 'No sign-in. Location stays on this device to find nearby stops. There is no account. My travel home is stored only on this device.',
     playgroundBtn: 'Route map',
     playgroundHeading: 'Route map playground',
     playgroundHelp: 'Draws the Transport Department official bus path (the same CSDI feed hkbus.app uses). Straight stop-to-stop lines only if that feed has no geometry — the path is never invented.',
@@ -992,6 +1002,7 @@ globalThis.TB_LRT_TERMINI = [["1","屯門碼頭","Tuen Mun Ferry Pier"],["100","
 const GUIDE = {
   zh: {
     title: '使用說明',
+    close: '關閉說明',
     pdf: '完整使用手冊（PDF）',
     intro: 'TransitBuddy 顯示香港巴士、專線小巴、嶼巴、港鐵巴士與港鐵／輕鐵的實時到站。預設繁體中文。沒有的班次就會寫沒有，不會編造時間。',
     sections: [
@@ -1041,11 +1052,19 @@ const GUIDE = {
         p: [
           '只顯示營辦商公布的實時到站，或標明「估計」的沿途推算。沒有班次、沒有車費、沒有站名時會直接說沒有，不會填假資料。鎖定的班次不會改成下一班。錯過了只顯示本站下一班實時與較快選擇，不會叫你跑去下一站趕車。出門規劃的車程若沒有交通數據，只顯示編定時間，不會乘上自訂的繁忙時間倍數。'
         ]
+      },
+      {
+        h: '資料來源',
+        p: [
+          '實時到站來自運輸署及營辦商公開資料：九巴／龍運 data.etabus.gov.hk、城巴、嶼巴、專線小巴 data.etagmb.gov.hk、港鐵巴士，以及港鐵與輕鐵下班車。車費來自運輸署分段表。地圖底圖是 OpenStreetMap。',
+          '無需登入。定位只在這部裝置用來找附近站。我的回家路線只存在這部裝置。沒有公布的班次會留空；不會編造各營辦商的最後更新時間。'
+        ]
       }
     ]
   },
   en: {
     title: 'How to use',
+    close: 'Close guide',
     pdf: 'Full user manual (PDF)',
     intro: 'TransitBuddy shows live arrivals for Hong Kong buses, green minibuses, NLB, MTR Bus, MTR and Light Rail. Traditional Chinese is the default. If there is no bus, the app says so — it does not invent times.',
     sections: [
@@ -1094,6 +1113,13 @@ const GUIDE = {
         h: 'Honesty',
         p: [
           'Only published live arrivals, or hop times marked as estimates. Empty results, missing fares and missing stop names are shown as empty — never filled in. A locked trip does not snap to the next bus. If you miss it, the app stays at this pole. Leave-home ride times without a traffic speed stay on the published duration — no invented peak multiplier.'
+        ]
+      },
+      {
+        h: 'Data sources',
+        p: [
+          'Live arrivals come from Transport Department and operator open data: KMB / Long Win at data.etabus.gov.hk, Citybus, NLB, green minibuses at data.etagmb.gov.hk, MTR Bus, and MTR / Light Rail next trains. Fares come from Transport Department section tables. The map background is OpenStreetMap.',
+          'No sign-in. Location stays on this device to find nearby stops. My travel home is stored only on this device. An unpublished trip stays empty. The app does not invent a last-updated time for each operator.'
         ]
       }
     ]
@@ -1174,6 +1200,13 @@ const MANUAL = {
           '沒有班次、沒有站名、沒有車費時，會顯示「沒有」，不會填假的分鐘數。',
           '標了「估計」的沿途時間是推算。重新整理間隔可在右上角改為 15 或 30 秒。語言與回家路線都只存在這部裝置。'
         ]
+      },
+      {
+        h: '資料來源與私隱',
+        p: [
+          '實時到站來自運輸署及營辦商公開資料：九巴／龍運 data.etabus.gov.hk、城巴、嶼巴、專線小巴 data.etagmb.gov.hk、港鐵巴士，以及港鐵與輕鐵。車費來自運輸署分段表。地圖底圖是 OpenStreetMap。',
+          '無需登入、沒有帳戶。定位只在這部裝置用來找附近站。我的回家路線只存在這部裝置。沒有公布的時間會留空，不會顯示虛構的最後更新時間。'
+        ]
       }
     ]
   },
@@ -1248,6 +1281,13 @@ const MANUAL = {
         p: [
           'No live trip, missing fare, or missing stop name is shown as empty. Minutes are never invented.',
           'Times marked estimate are inferred. Refresh is 15 or 30 seconds from the header. Language and homes stay on this device only.'
+        ]
+      },
+      {
+        h: 'Data sources and privacy',
+        p: [
+          'Live arrivals come from Transport Department and operator open data: KMB / Long Win at data.etabus.gov.hk, Citybus, NLB, green minibuses at data.etagmb.gov.hk, MTR Bus, and MTR / Light Rail. Fares come from Transport Department section tables. The map background is OpenStreetMap.',
+          'No sign-in and no account. Location stays on this device to find nearby stops. My travel home is stored only on this device. An unpublished time stays empty. The app does not invent a last-updated stamp.'
         ]
       }
     ]
@@ -4056,7 +4096,8 @@ const MANUAL = {
   function paintGuide() {
     const guide = (typeof GUIDE !== 'undefined' && GUIDE[S.lang]) ? GUIDE[S.lang] : GUIDE?.zh;
     if (!$('guideCard') || !guide) return;
-    $('guideCard').innerHTML = `<h2 class="text-lg font-bold">${esc(guide.title)}</h2><p class="muted mt-2">${esc(guide.intro)}</p><p class="mt-3"><a class="tab" href="/user-manual.pdf" target="_blank" rel="noreferrer">${esc(guide.pdf)}</a></p>${guide.sections.map((section) => `<div class="mt-4"><h3 class="font-bold">${esc(section.h)}</h3>${section.p.map((para) => `<p class="muted mt-2">${esc(para)}</p>`).join('')}</div>`).join('')}`;
+    $('guideCard').innerHTML = `<div class="row-actions" style="justify-content:space-between;align-items:center"><h2 class="text-lg font-bold">${esc(guide.title)}</h2><button class="tab" type="button" id="guideClose">${esc(guide.close || t('guideClose') || '')}</button></div><p class="muted mt-2">${esc(guide.intro)}</p><p class="mt-3"><a class="tab" href="/user-manual.pdf" target="_blank" rel="noreferrer">${esc(guide.pdf)}</a></p>${guide.sections.map((section) => `<div class="mt-4"><h3 class="font-bold">${esc(section.h)}</h3>${section.p.map((para) => `<p class="muted mt-2">${esc(para)}</p>`).join('')}</div>`).join('')}`;
+    if ($('guideClose')) $('guideClose').onclick = () => tabs('arrivals');
   }
 
   function auto() {
@@ -4075,7 +4116,7 @@ const MANUAL = {
     paintGuide();
     await refreshDynamic();
   };
-  if ($('guideBtn')) $('guideBtn').onclick = () => tabs('guide');
+  if ($('guideBtn')) $('guideBtn').onclick = () => tabs(S.tab === 'guide' ? 'arrivals' : 'guide');
   $('arrivalFind').onclick = () => choices('arrivalVariants', $('arrivalRoute').value, pickA);
   $('firstFind').onclick = () => choices('firstVariants', $('firstRoute').value, pickF);
   $('destinationFind').onclick = dest;

@@ -6,9 +6,33 @@ Every user-visible change from the original HTML paste through today. Versions a
 - **y** — feature the user can see
 - **z** — fix, deploy, copy, CI
 
-Repo: [miltoncwlam/transithelper](https://github.com/miltoncwlam/transithelper). Checkout: `git checkout v2.4.0`. Current: **3.9.2**.
+Repo: [miltoncwlam/transithelper](https://github.com/miltoncwlam/transithelper). Checkout: `git checkout v2.4.0`. Current: **3.9.3**.
 
 The long TransitBuddy chat had **272 user messages**. System pings (“restart dev server”, “inform the user”) are not versions. Every real request that landed in code is below, including work that was later squashed into one git commit.
+
+---
+
+## 3.9.3 — 2026-12-22
+
+### Fixed
+- **The stop map was a grey grid stamped “API KEY REQUIRED”.** CARTO Voyager tiles now need a key, so the route line and numbered stops drew on a blank watermark. The map uses OpenStreetMap tiles, with OpenStreetMap attribution.
+- **規劃 timed out on a simple trip.** Production `POST /api/pretrip` for 采頤花園 → 尖沙咀碼頭 returned HTTP 504 after 60 seconds. A cold timetable download could use the whole function limit, and Plan waited on a 4-second traffic estimate for every long hop. Plan now waits up to 18 seconds for the timetable, then says it is still loading rather than hanging. Traffic checks stop after two empty replies or eight calls, and each call is capped at 1.5 seconds. The browser waits up to 50 seconds for `/api/pretrip` instead of aborting at 12 seconds.
+- **專線小巴 811, one of the search-box examples, sometimes returned “找不到相符路線”.** A cached minibus index that missed 811 made lookup return empty without asking 港島／九龍／新界. A missing code now queries every region. Search waits a little longer for that lookup.
+- **The directory count fell from 3,062 to 2,713 between loads.** Minibus hydration dropped every unhydrated green-minibus code and kept only the first 120 hydrated services. Unhydrated codes stay in the list, so the count no longer shrinks when hydration finishes.
+- **九巴 11 inbound showed two identical 九龍站 → 慈雲山(中) cards.** Those are service types 1 and 2 with the same origin and destination. When two cards of the same operator share that label, the card now shows the service type. Different operators are still separate.
+- **路線規劃 showed 1A as 八達通約 $8.2 while arrivals from 采頤花園 showed 分段 $6.7.** 1A outbound has 35 KMB stops; the Transport Department fare table has 34. Alighting at seq 35 asked for a cell past the table, the section came back empty, and the planner fell back to the $8.2 full fare. An alight past the last fare-table stop now uses the last published section from that boarding stop. After a boarding stop is picked, the arrivals heading also shows that section fare beside the full fare. The planner card labels 分段 and 全程 when they differ.
+- **使用說明 could not be closed.** The guide button only opened the guide, and the tab value `guide` is not one of the four tabs. The guide button toggles closed, the guide has 關閉說明, and a tab click leaves the guide.
+- **The location error stayed in Chinese after switching to English.** Nearby and nearest-stop errors are stored as message keys and translated when the page draws.
+- **The PDF manual repeated its title and honesty note on page 1.** The extra cover block is gone; the Chinese manual section is the first page.
+
+### Notes
+- Citybus 962 showing 沒有實時班次 on the evening of 22 Dec 2026 matched an empty Citybus ETA feed. The app still does not invent times.
+- 港鐵 Central platform numbers alternating 1 and 2 for the same direction come from the government schedule feed. The app shows that platform field as published.
+- No per-operator last-updated clock is shown, because the live feeds used here do not publish one. The footer names the sources and says location and 我的回家路線 stay on this device.
+
+### Tests
+- Unit: a minibus code missing from the cached index still asks every region; Plan stops calling TDAS after two empty traffic replies and keeps the timetable ride; 1A from seq 17 to KMB seq 35 is $6.7, and a missing middle cell stays empty.
+- Smoke: the guide closes with its own button and with a tab, and the footer names OpenStreetMap.
 
 ---
 

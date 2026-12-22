@@ -135,7 +135,7 @@ async function downloadZip() {
   await mkdir(DIR, { recursive: true });
   const res = await fetch(GTFS_URL, {
     headers: { 'User-Agent': 'TransitBuddy/1.0', Accept: 'application/zip' },
-    signal: AbortSignal.timeout(60000)
+    signal: AbortSignal.timeout(25000)
   });
   if (!res.ok) throw new Error(`GTFS HTTP ${res.status}`);
   await pipeline(res.body, createWriteStream(ZIP));

@@ -257,3 +257,29 @@ test('pretrip source has no 1.2x peak bump and no 4-minute hop fiction', () => {
   assert.equal(/4 \* 60 \* 1000/.test(src), false);
   assert.equal(/hopTravelMs/.test(src), false);
 });
+
+test('plan stops calling TDAS after repeated empty traffic replies', async () => {
+  const rows = [];
+  const services = [];
+  const gtfs = [];
+  for (let i = 0; i < 6; i += 1) {
+    const svc = service(String(i + 1));
+    services.push(svc);
+    rows.push({ service: svc, seq: [a, c] });
+    gtfs.push(gtfsRow(String(i + 1), { ms: 20 * 60 * 1000 }));
+  }
+  setGtfsIndexForTests({ savedAt: Date.now(), rows: gtfs });
+  let calls = 0;
+  const result = await plan({ date: '2026-09-07', arriveBy: '09:00' }, {
+    graph: graphWith(rows),
+    routes: services,
+    first: services[0],
+    estimateRide: async () => {
+      calls += 1;
+      return null;
+    }
+  });
+  assert.ok(result.options.length >= 1);
+  assert.equal(result.options[0].rideSource, 'gtfs');
+  assert.ok(calls <= 2);
+});

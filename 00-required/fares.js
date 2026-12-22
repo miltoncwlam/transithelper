@@ -138,7 +138,16 @@ export function sectionFareHkd(row, onSeq, offSeq) {
   const off = Number(offSeq);
   if (!Number.isFinite(off) || off <= on) return null;
   const price = lane[off - on - 1];
-  return price == null ? null : Number(price);
+  if (price != null) return Number(price);
+  // Operator stop lists can be one stop longer than the TD section table.
+  // 1A outbound has 35 KMB stops; the fare table has 34. Alighting at the
+  // published end uses the last cell from this boarding stop, not the full fare.
+  if (off > on + lane.length) {
+    for (let i = lane.length - 1; i >= 0; i -= 1) {
+      if (lane[i] != null) return Number(lane[i]);
+    }
+  }
+  return null;
 }
 
 export function faresAlongFrom(row, onSeq) {

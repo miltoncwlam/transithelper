@@ -109,6 +109,7 @@ function emptyReasonKey(reason, context = 'planner') {
   if (reason === 'empty') return 'noLiveNow';
   if (reason === 'no_service') return 'pretripNoService';
   if (reason === 'no_duration') return 'pretripNoDuration';
+  if (reason === 'timetable_loading') return 'pretripTimetableLoading';
   return 'none';
 }
 
@@ -466,7 +467,8 @@ export default function TransitApp() {
   const api = useCallback(async (path, options = {}) => {
     const { timeoutMs: givenTimeout, ...fetchOpts } = options;
     const heavy = path.startsWith('/api/transfer') || path.startsWith('/api/ride') || path.startsWith('/api/journey-options') || path.startsWith('/api/catch-up');
-    const timeoutMs = givenTimeout || (heavy ? 30000 : 12000);
+    const plan = path.startsWith('/api/pretrip');
+    const timeoutMs = givenTimeout || (plan ? 50000 : heavy ? 30000 : 12000);
     const ctrl = new AbortController();
     const kill = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
@@ -932,7 +934,7 @@ export default function TransitApp() {
   function findNearestOnRoute() {
     if (!arrivalGroups.length) return;
     if (!navigator.geolocation) {
-      setRouteNearNote(t('geoDenied'));
+      setRouteNearNote('geoDenied');
       return;
     }
     setRouteNearNote('');
@@ -951,11 +953,11 @@ export default function TransitApp() {
         }
       });
       if (best < 0) {
-        setRouteNearNote(t('noStops'));
+        setRouteNearNote('noStops');
         return;
       }
       chooseArrivalStop(best, '');
-    }, () => setRouteNearNote(t('geoDenied')), { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
+    }, () => setRouteNearNote('geoDenied'), { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
   }
 
   function applyNearbyOrigin(cluster) {
@@ -973,11 +975,11 @@ export default function TransitApp() {
       const qs = new URLSearchParams({ lat: String(lat), lng: String(lng), radius: String(radiusM) });
       const json = await api(`/api/nearby-board?${qs}`);
       setNearbyBoard(json);
-      if (!(json.clusters || []).length) setNearbyNote(t('nearbyEmpty'));
+      if (!(json.clusters || []).length) setNearbyNote('nearbyEmpty');
       return json;
     } catch {
       setNearbyBoard({ clusters: [] });
-      setNearbyNote(t('nearbyFail'));
+      setNearbyNote('nearbyFail');
       return null;
     } finally {
       setNearbyLoading(false);
@@ -987,7 +989,7 @@ export default function TransitApp() {
   function loadNearbyBoard() {
     if (!navigator.geolocation) {
       setNearbyLoading(false);
-      setNearbyNote(t('geoDenied'));
+      setNearbyNote('geoDenied');
       return;
     }
     setNearbyNote('');
@@ -996,19 +998,19 @@ export default function TransitApp() {
       await fetchNearbyBoardAt(pos.coords.latitude, pos.coords.longitude, 200);
     }, () => {
       setNearbyLoading(false);
-      setNearbyNote(t('geoDenied'));
+      setNearbyNote('geoDenied');
     }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
   }
 
   function useOriginLocation() {
     if (!navigator.geolocation) {
-      setNearbyNote(t('geoDenied'));
+      setNearbyNote('geoDenied');
       return;
     }
     navigator.geolocation.getCurrentPosition(async (pos) => {
       const json = await fetchNearbyBoardAt(pos.coords.latitude, pos.coords.longitude, 150);
       if (json?.originGroup || json?.clusters?.[0]) applyNearbyOrigin(json.clusters[0]);
-    }, () => setNearbyNote(t('geoDenied')), { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
+    }, () => setNearbyNote('geoDenied'), { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
   }
 
   function pickNearbyRow(cluster, row) {
@@ -1771,7 +1773,7 @@ export default function TransitApp() {
           {journeyWalkBits(option, originLabel)}
           {option.catchable === false ? <div className="muted">{t('missedConnection')}</div> : null}
           {option.arrivalEstimated ? <div className="muted">{t('rideArriveGuessed')}</div> : null}
-          {option.octopus_fare_hkd != null ? <div className="muted">{t('octopusFare', option.octopus_fare_hkd)}</div> : fareNote(option.first || row)}
+          {journeyFareNote(option) || fareNote(option.first || row)}
           <div className="muted">{t('takeThisJourney')}</div>
         </button>
         {renderJourneyLater(group)}
@@ -1800,7 +1802,7 @@ export default function TransitApp() {
           {journeyWalkBits(option, originLabel)}
           {option.catchable === false ? <div className="muted">{t('missedConnection')}</div> : null}
           {option.arrivalEstimated ? <div className="muted">{t('rideArriveGuessed')}</div> : null}
-          {option.octopus_fare_hkd != null ? <div className="muted">{t('octopusFare', option.octopus_fare_hkd)}</div> : null}
+          {journeyFareNote(option)}
           <div className="muted">{t('takeThisJourney')}</div>
         </button>
         {renderJourneyLater(group)}
@@ -1856,7 +1858,7 @@ export default function TransitApp() {
           <div className="muted">{rideLine}</div>
           {option.waitMinutes && option.headwayMinutes ? <div className="muted">{t('pretripWait', option.waitMinutes, option.headwayMinutes)}</div> : null}
           {journeyWalkBits(option, origin?.label || '')}
-          {option.octopus_fare_hkd != null ? <div className="muted">{t('octopusFare', option.octopus_fare_hkd)}</div> : null}
+          {journeyFareNote(option)}
         </div>
       );
     });
@@ -1966,7 +1968,7 @@ export default function TransitApp() {
     writeLocalHomes(nextLocal);
     setHomes(sortHomes(nextLocal));
     if (item.type !== 'nearby') setTab('home');
-    else setNearbyNote(kind === 'work' ? t('nearbySavedWork') : t('nearbySavedHome'));
+    else setNearbyNote(kind === 'work' ? 'nearbySavedWork' : 'nearbySavedHome');
     try {
       for (const old of previous) {
         if (old.id && !String(old.id).startsWith('local-')) {
@@ -2625,12 +2627,48 @@ export default function TransitApp() {
     return <div className="muted">{parts.join(' · ')}</div>;
   }
 
-  function renderBoundChoice(z, onPick) {
+  function journeyFareNote(option) {
+    if (!option) return null;
+    const section = option.section_fare_hkd ?? option.octopus_fare_hkd;
+    const full = option.full_fare_hkd;
+    if (section == null && full == null) return null;
+    const parts = [];
+    if (section != null && full != null && Number(section) !== Number(full)) {
+      parts.push(t('sectionFare', section));
+      parts.push(t('fullFare', full));
+    } else if (section != null) {
+      parts.push(t('octopusFare', section));
+    } else {
+      parts.push(t('fullFare', full));
+    }
+    return <div className="muted">{parts.join(' · ')}</div>;
+  }
+
+  function noteText(note) {
+    if (!note) return '';
+    if (Object.prototype.hasOwnProperty.call(I18N.zh, note) || Object.prototype.hasOwnProperty.call(I18N[lang] || {}, note)) {
+      return t(note);
+    }
+    return note;
+  }
+
+  function boundTitle(service, siblings) {
+    const base = rn(service);
+    const clash = (siblings || []).some((other) => {
+      const row = other.service || other;
+      return row !== service
+        && String(row.co || 'KMB') === String(service.co || 'KMB')
+        && rn(row) === base;
+    });
+    return clash ? `${base} · ${t('serviceType', service.service_type || '1')}` : base;
+  }
+
+  function renderBoundChoice(z, onPick, siblings) {
     const key = `${z.service.co || 'KMB'}-${z.service.route}-${z.service.bound}-${z.service.service_type}-${z.service.gmb_route_id || z.service.nlb_route_id || ''}`;
     return (
       <button key={key} className={`item choice pg-choice ${coTone(z.service, z.companies)}`} type="button" onClick={() => onPick(z.service)}>
         <Badge className="badge">{coLabel(z.service, z.companies)}</Badge> <b>{z.service.route}</b>
-        <div>{rn(z.service)}</div>
+        <div>{boundTitle(z.service, siblings)}</div>
         {fareNote(z.service)}
         {z.note ? <div className="muted">{z.note}</div> : null}
       </button>
@@ -2651,14 +2689,14 @@ export default function TransitApp() {
             <CardTitle className="text-lg">{g.route}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-1 p-3 pt-0">
-            {primary.map((z) => renderBoundChoice(z, onPick))}
+            {primary.map((z) => renderBoundChoice(z, onPick, [...primary, ...collapsed]))}
             {collapsed.length ? (
               <Collapsible>
                 <CollapsibleTrigger asChild>
                   <Button variant="ghost" size="sm" className="mt-2 px-0">{t('moreIdle', collapsed.length)}</Button>
                 </CollapsibleTrigger>
                 <CollapsibleContent>
-                  {collapsed.map((z) => renderBoundChoice(z, onPick))}
+                  {collapsed.map((z) => renderBoundChoice(z, onPick, [...primary, ...collapsed]))}
                 </CollapsibleContent>
               </Collapsible>
             ) : null}
@@ -2690,7 +2728,7 @@ export default function TransitApp() {
           <span className="brand-mark">HK</span>
           <div>
             <h1 className="text-xl pg-title">{t('title')}</h1>
-            <p className="brand-kicker app-tagline">{t('subtitle')}</p>
+            <p className="brand-kicker app-tagline">TransitBuddy · {t('subtitle')}</p>
           </div>
         </div>
         <div className="app-controls">
@@ -2707,7 +2745,7 @@ export default function TransitApp() {
           >
             {t('langBtn')}
           </Button>
-          <Button className={`tab pg-guide${tab === 'guide' ? ' active' : ''}`} variant={tab === 'guide' ? 'default' : 'outline'} type="button" onClick={() => setTab('guide')}>{t('guideBtn')}</Button>
+          <Button className={`tab pg-guide${tab === 'guide' ? ' active' : ''}`} variant={tab === 'guide' ? 'default' : 'outline'} type="button" onClick={() => setTab(tab === 'guide' ? 'arrivals' : 'guide')}>{t('guideBtn')}</Button>
           <Select value={etaMode} onValueChange={(next) => {
             setEtaMode(next);
             localStorage.setItem('tb-eta-mode', next);
@@ -2772,7 +2810,7 @@ export default function TransitApp() {
             ))}
           </div>
           {nearbyLoading ? <p className="muted mt-2">{t('loading')}</p> : null}
-          {nearbyNote ? <p className="muted mt-2">{nearbyNote}</p> : null}
+          {nearbyNote ? <p className="muted mt-2">{noteText(nearbyNote)}</p> : null}
           {nearbyBoard?.clusters?.length ? (
             <div className="mt-3 nearby-board">
               <h3 className="font-bold">{t('nearbyBoardHeading')}</h3>
@@ -2837,7 +2875,7 @@ export default function TransitApp() {
                 <Button variant="outline" className="tab" type="button" onClick={swapArrivalBound}>{t('reverseBound')}</Button>
                 <Button variant="outline" className="tab" type="button" onClick={findNearestOnRoute}>{t('nearestStop')}</Button>
               </div>
-              {routeNearNote ? <p className="muted">{routeNearNote}</p> : null}
+              {routeNearNote ? <p className="muted">{noteText(routeNearNote)}</p> : null}
               {arrivalGroups.length ? (
                 <div className="mt-3">
                   <SearchableSelect
@@ -2882,7 +2920,11 @@ export default function TransitApp() {
               {arrivalTimes && arrivalStopIndex !== '' ? (
                 <div ref={arrivalLiveRef}>
                   <h3 className="font-bold mt-3">{arrivalGroups[+arrivalStopIndex]?.label}{arrivalTimes.destLabel ? ` → ${arrivalTimes.destLabel}` : ''}</h3>
-                  {fareNote(arrivalService, { hideScheduled: !!(arrivalTimes?.destLabel && arrivalTimes?.trips?.some((row) => row.rideMinutes > 0)) })}
+                  {fareNote({
+                    ...arrivalService,
+                    section_fare_hkd: terminusFareForGroup(arrivalFares, arrivalGroups[+arrivalStopIndex]) ?? arrivalFares?.section_fare_hkd ?? arrivalService?.section_fare_hkd,
+                    full_fare_hkd: arrivalFares?.full_fare_hkd ?? arrivalService?.full_fare_hkd
+                  }, { hideScheduled: !!(arrivalTimes?.destLabel && arrivalTimes?.trips?.some((row) => row.rideMinutes > 0)) })}
                   {etaList(arrivalTimes, {
                     fetchStops: true,
                     lockedEta: arrivalLock?.eta,
@@ -3507,9 +3549,13 @@ export default function TransitApp() {
 
       <section className={`panel${tab === 'guide' ? ' active' : ''}`}>
         <div className="card">
-          <UserGuide lang={lang} />
+          <UserGuide lang={lang} onClose={() => setTab('arrivals')} closeLabel={t('guideClose')} />
         </div>
       </section>
+      <footer className="app-sources muted">
+        <p>{t('sources')}</p>
+        <p>{t('privacyNote')}</p>
+      </footer>
     </main>
     </div>
   );

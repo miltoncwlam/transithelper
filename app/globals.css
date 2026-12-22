@@ -905,6 +905,16 @@ h3.font-bold {
   color: #5c5348;
 }
 
+.app-sources {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.app-sources p + p {
+  margin-top: 0.4rem;
+}
+
 .app-shell .card {
   background: #FFFDF8;
   border-color: #2A241C;

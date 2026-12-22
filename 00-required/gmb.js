@@ -198,15 +198,22 @@ function asDirections(item) {
   return [];
 }
 
+export function gmbLookupTargets(jobs, routeCode) {
+  const code = String(routeCode || '').trim();
+  if (!code) return [];
+  const needle = code.toUpperCase();
+  const hit = (jobs || []).filter((job) => String(job.code).toUpperCase() === needle);
+  if (hit.length) return hit;
+  // A cached /route list can miss a real code (811 is NT-only). Ask every region
+  // rather than treating a partial index as "no matching route".
+  return REGIONS.map((region) => ({ region, code }));
+}
+
 export async function gmbLookup(cache, routeCode) {
   const code = String(routeCode || '').trim();
   if (!code) return [];
   const jobs = await gmbRouteJobs(cache);
-  const needle = code.toUpperCase();
-  let targets = jobs.filter((job) => String(job.code).toUpperCase() === needle);
-  if (!targets.length && !jobs.length) {
-    targets = REGIONS.map((region) => ({ region, code }));
-  }
+  const targets = gmbLookupTargets(jobs, code);
   if (!targets.length) return [];
   const out = [];
   await Promise.all(targets.map(async ({ region, code: regionCode }) => {

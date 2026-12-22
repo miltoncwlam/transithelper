@@ -4,12 +4,17 @@ import { GUIDE } from '../lib/guide.js';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 
-export default function UserGuide({ lang }) {
+export default function UserGuide({ lang, onClose, closeLabel }) {
   const guide = GUIDE[lang] || GUIDE.zh;
   return (
     <Card className="guide border-0 shadow-none">
       <CardHeader className="px-0 pt-0">
-        <h2 className="text-lg font-bold">{guide.title}</h2>
+        <div className="row-actions" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+          <h2 className="text-lg font-bold">{guide.title}</h2>
+          {onClose ? (
+            <Button className="tab" variant="outline" type="button" onClick={onClose}>{closeLabel || guide.close}</Button>
+          ) : null}
+        </div>
       </CardHeader>
       <CardContent className="px-0">
         <p className="muted">{guide.intro}</p>
