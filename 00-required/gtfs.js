@@ -5,6 +5,8 @@ import path from 'node:path';
 import os from 'node:os';
 import readline from 'node:readline';
 import { pipeline } from 'node:stream/promises';
+import { gunzipSync } from 'node:zlib';
+import { fileURLToPath } from 'node:url';
 
 const GTFS_URL = 'https://static.data.gov.hk/td/pt-headway-en/gtfs.zip';
 const TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -12,6 +14,7 @@ const INDEX_VERSION = 2;
 const DIR = path.join(os.tmpdir(), 'transitbuddy-gtfs');
 const ZIP = path.join(DIR, 'gtfs.zip');
 const INDEX = path.join(DIR, 'schedule.json');
+const BUNDLED = path.join(path.dirname(fileURLToPath(import.meta.url)), 'gtfs-schedule.json.gz');
 
 let index = null;
 let loading = null;
@@ -249,11 +252,24 @@ async function buildIndex() {
   return payload;
 }
 
+async function readBundledIndex() {
+  try {
+    const raw = JSON.parse(gunzipSync(await readFile(BUNDLED)).toString('utf8'));
+    if (raw?.version === INDEX_VERSION && raw?.rows?.length) return raw;
+  } catch {}
+  return null;
+}
+
 async function loadIndex() {
   try {
     const raw = JSON.parse(await readFile(INDEX, 'utf8'));
     if (raw?.version === INDEX_VERSION && raw?.rows?.length && Date.now() - raw.savedAt < TTL_MS) return raw;
   } catch {}
+  // Vercel /tmp is empty on a cold start, and rebuilding the official GTFS
+  // index can outlast the Plan request. The bundled snapshot is that same
+  // Transport Department headway file, already parsed.
+  const bundled = await readBundledIndex();
+  if (bundled) return bundled;
   return buildIndex();
 }
 

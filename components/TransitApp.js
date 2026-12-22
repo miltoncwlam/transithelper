@@ -468,7 +468,8 @@ export default function TransitApp() {
     const { timeoutMs: givenTimeout, ...fetchOpts } = options;
     const heavy = path.startsWith('/api/transfer') || path.startsWith('/api/ride') || path.startsWith('/api/journey-options') || path.startsWith('/api/catch-up');
     const plan = path.startsWith('/api/pretrip');
-    const timeoutMs = givenTimeout || (plan ? 50000 : heavy ? 30000 : 12000);
+    const stopList = /\/api\/(?:kmb|citybus|gmb|nlb|mtrbus)\//.test(path);
+    const timeoutMs = givenTimeout || (plan ? 50000 : heavy || stopList ? 30000 : 12000);
     const ctrl = new AbortController();
     const kill = setTimeout(() => ctrl.abort(), timeoutMs);
     try {

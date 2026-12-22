@@ -6,9 +6,20 @@ Every user-visible change from the original HTML paste through today. Versions a
 - **y** — feature the user can see
 - **z** — fix, deploy, copy, CI
 
-Repo: [miltoncwlam/transithelper](https://github.com/miltoncwlam/transithelper). Checkout: `git checkout v2.4.0`. Current: **3.9.3**.
+Repo: [miltoncwlam/transithelper](https://github.com/miltoncwlam/transithelper). Checkout: `git checkout v2.4.0`. Current: **3.9.4**.
 
 The long TransitBuddy chat had **272 user messages**. System pings (“restart dev server”, “inform the user”) are not versions. Every real request that landed in code is below, including work that was later squashed into one git commit.
+
+---
+
+## 3.9.4 — 2026-12-22
+
+### Fixed
+- **規劃 on the live site still returned no trips.** After 3.9.3, production `POST /api/pretrip` for 采頤花園 → 尖沙咀碼頭 answered in about 19 seconds with “編定班次仍在載入”. A cold Vercel function has an empty timetable cache, and the 18-second wait ended before the official GTFS index finished building. Plan now reads a bundled snapshot of that Transport Department headway file, so a cold start can estimate leave-home times. The wait for a rebuild is 40 seconds if the snapshot is missing.
+- **Picking 1A on a cold live load never showed the stop list or the map.** The browser gave `/api/kmb/route-stop/1A/outbound/1` 12 seconds. A cold directory load used that whole budget and the request was aborted, so 選擇上車站 and the map never appeared. Stop-list and ETA calls now wait up to 30 seconds.
+
+### Tests
+- Unit: the bundled GTFS snapshot unpacks to the current index version and has route rows.
 
 ---
 

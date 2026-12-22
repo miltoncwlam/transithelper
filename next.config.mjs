@@ -12,7 +12,8 @@ const nextConfig = {
   outputFileTracingIncludes: {
     '*': [
       './node_modules/@swc/helpers/**/*',
-      './node_modules/client-only/**/*'
+      './node_modules/client-only/**/*',
+      './00-required/gtfs-schedule.json.gz'
     ]
   },
   ...(useLocalApiBase

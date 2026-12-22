@@ -76,17 +76,24 @@ function clockHkt(ms) {
   return `${num('hour')}:${num('minute')}`;
 }
 
-const GTFS_WAIT_MS = 18000;
+const GTFS_WAIT_MS = 40000;
 const TDAS_PLAN_TIMEOUT_MS = 1500;
 const TDAS_PLAN_CALLS = 8;
 const TDAS_PLAN_MISSES = 2;
 
 async function waitForGtfs(ms) {
-  const loaded = await Promise.race([
-    startGtfsLoad(),
-    new Promise((resolve) => setTimeout(() => resolve(null), ms))
-  ]);
-  return !!(loaded?.rows?.length);
+  let timer;
+  try {
+    const loaded = await Promise.race([
+      startGtfsLoad(),
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve(null), ms);
+      })
+    ]);
+    return !!(loaded?.rows?.length);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function planTdasBudget() {
