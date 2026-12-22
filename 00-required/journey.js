@@ -1,5 +1,5 @@
 /** Stop-to-stop bus/minibus options: static shortlist, live refine, rank by arrival. */
-import { citybusPolesAtPlaces } from './citybus.js';
+import { citybusPolesAtPlaces, citybusPolesNearPlaces } from './citybus.js';
 import { buildClusters, clusterHasCo, expandByClusters, stopHeadingsFromGraph } from './clusters.js';
 import { expandNearby, expandNearbyDiverse, namedStop, nearestStops, stopPlaceKey } from './kmb.js';
 import { lookupStopMap } from './stopName.js';
@@ -672,13 +672,23 @@ export async function planJourneyOptions(cache, stopMap, allStops, routes, body,
     if (needCtbHeuristic && (opts.discoverCtbPoles || cache)) {
       const extraBox = { origin: [], dest: [] };
       const discover = opts.discoverCtbPoles
-        || ((origin, dest) => citybusPolesAtPlaces(cache, routes, origin, dest, {
-          radius: expandRadius,
-          preferred: body?.preferredFirst,
-          stopMap,
-          loadSeq: opts.loadCtbSeq,
-          out: extraBox
-        }));
+        || (async (origin, dest) => {
+          const found = await citybusPolesAtPlaces(cache, routes, origin, dest, {
+            radius: expandRadius,
+            preferred: body?.preferredFirst,
+            stopMap,
+            loadSeq: opts.loadCtbSeq,
+            out: extraBox
+          });
+          const [originNear, destNear] = await Promise.all([
+            citybusPolesNearPlaces(cache, routes, origin, { radius: expandRadius }),
+            citybusPolesNearPlaces(cache, routes, dest, { radius: expandRadius })
+          ]);
+          return {
+            origin: [...(found?.origin || []), ...originNear],
+            dest: [...(found?.dest || []), ...destNear]
+          };
+        });
       const extraRace = await raceMs(discover(seedOriginStops, seedDestStops), Math.min(1600, Math.max(80, remain() - 9000)), extraBox);
       const extra = extraRace.value || extraBox;
       originStops = uniqStops([...originStops, ...(extra.origin || extraBox.origin || [])]);

@@ -372,6 +372,7 @@ a.tab {
 .leaflet-container {
   width: 100% !important;
   max-width: 100%;
+  background: #d5ddd4 !important;
 }
 
 .leaflet-control-attribution {

@@ -1,5 +1,6 @@
 import { stopPlaceKey } from './kmb.js';
 import { lookupStopMap, stopNameMissing } from './stopName.js';
+import { stopQueryKey } from '../lib/stopSearch.js';
 
 const BASE = 'https://rt.data.gov.hk/v2/transport/citybus';
 const BATCH = 'https://rt.data.gov.hk/v1/transport/batch';
@@ -60,10 +61,13 @@ function payloadFromJson(json) {
   return json;
 }
 
+let citybusBlockedUntil = 0;
+
 async function cityFetch(path, cache, ttlMs) {
   const key = `ctb:${path}`;
   const cached = cache.get(key);
   if (cached) return cached;
+  if (Date.now() < citybusBlockedUntil) throw new Error('Citybus HTTP 403');
   let lastError;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
@@ -73,9 +77,9 @@ async function cityFetch(path, cache, ttlMs) {
         signal: AbortSignal.timeout(15000)
       });
       if (res.status === 403 || res.status === 429) {
-        await new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1)));
+        citybusBlockedUntil = Date.now() + 60_000;
         lastError = new Error(`Citybus HTTP ${res.status}`);
-        continue;
+        break;
       }
       if (!res.ok) throw new Error(`Citybus HTTP ${res.status}`);
       const data = payloadFromJson(await res.json());
@@ -101,7 +105,7 @@ async function cityFetch(path, cache, ttlMs) {
 export async function citybusStopCatalog(cache) {
   try {
     const rows = await cityFetch('/stop', cache, STOP_TTL);
-    return (Array.isArray(rows) ? rows : []).map((row) => rememberStop({
+    const mapped = (Array.isArray(rows) ? rows : []).map((row) => rememberStop({
       stop: String(row.stop || ''),
       name_tc: citybusName(row.name_tc, row.stop),
       name_en: citybusName(row.name_en, row.stop),
@@ -109,9 +113,12 @@ export async function citybusStopCatalog(cache) {
       long: row.long,
       co: 'CTB'
     })).filter((row) => row.stop);
-  } catch {
-    return [];
-  }
+    if (mapped.length) return mapped;
+  } catch {}
+  // /stop is not a published list. A full crawl of every route-stop gets the
+  // operator feed blocked, so planner search keeps the poles already known and
+  // journey planning looks up Citybus poles beside the chosen stops.
+  return [];
 }
 
 export async function citybusRoutes(cache) {
@@ -142,7 +149,7 @@ export async function citybusRoutes(cache) {
     }
     return services;
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -392,6 +399,52 @@ export async function citybusPolesAtPlaces(cache, routes, originSeeds, destSeeds
   });
   publish();
   return out;
+}
+
+function placeScore(route, seeds) {
+  const blob = stopQueryKey(`${route?.orig_tc || ''}${route?.dest_tc || ''}${route?.orig_en || ''}${route?.dest_en || ''}`);
+  let best = 0;
+  for (const seed of seeds || []) {
+    const key = stopQueryKey(seed?.name_tc || seed?.name_en || '');
+    if (key.length >= 4 && blob.includes(key)) best = Math.max(best, 5);
+    const prefix = key.slice(0, Math.min(3, key.length));
+    if (prefix.length >= 2 && blob.includes(prefix)) {
+      const pier = blob.includes('碼頭') || blob.includes('天星') || blob.includes('ferry') || blob.includes('pier');
+      best = Math.max(best, pier ? 4 : 2);
+    }
+  }
+  return best;
+}
+
+/** Citybus poles beside a chosen place. Terminus routes are checked at both ends, not by crawling every stop. */
+export async function citybusPolesNearPlaces(cache, routes, seeds, opts = {}) {
+  const radius = Math.max(80, Number(opts.radius) || 150);
+  const cap = Math.min(8, Math.max(2, Number(opts.routeCap) || 6));
+  const scored = [];
+  const seen = new Set();
+  for (const row of routes || []) {
+    if (String(row.co || '').toUpperCase() !== 'CTB') continue;
+    const key = `${String(row.route || '').toUpperCase()}|${row.bound || 'O'}`;
+    if (seen.has(key)) continue;
+    const score = placeScore(row, seeds);
+    if (score <= 0) continue;
+    seen.add(key);
+    scored.push({ row, score });
+  }
+  scored.sort((a, b) => b.score - a.score || String(a.row.route).localeCompare(String(b.row.route)));
+  const found = new Map();
+  await mapPool(scored.slice(0, cap).map((item) => item.row), 3, async (service) => {
+    const seq = await citybusRouteStopSeq(cache, service);
+    if (!seq.length) return;
+    const ends = [seq[0], seq[seq.length - 1]].filter((row, idx, list) => row?.stop && list.findIndex((other) => other.stop === row.stop) === idx);
+    for (const row of ends) {
+      const meta = await citybusStop(cache, row.stop);
+      if (meta?.lat == null) continue;
+      if (!(seeds || []).some((seed) => metresBetweenStops(meta, seed) <= radius)) continue;
+      found.set(String(meta.stop), { ...meta, co: 'CTB' });
+    }
+  });
+  return [...found.values()];
 }
 
 function citybusConnectScore(row, destStops) {

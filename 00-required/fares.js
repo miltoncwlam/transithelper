@@ -33,8 +33,21 @@ function scoreFare(row, route) {
   if (bound && row.bound === bound) score += 2;
   const orig = placeKey(route?.orig_tc || route?.orig_en);
   const dest = placeKey(route?.dest_tc || route?.dest_en || route?.dest?.zh || route?.dest?.en);
-  if (orig && (placeKey(row.orig_zh) === orig || placeKey(row.orig_en) === orig || placeKey(row.dest_zh) === orig || placeKey(row.dest_en) === orig)) score += 1;
-  if (dest && (placeKey(row.dest_zh) === dest || placeKey(row.dest_en) === dest || placeKey(row.orig_zh) === dest || placeKey(row.orig_en) === dest)) score += 1;
+  const rowOrig = placeKey(row.orig_zh || row.orig_en);
+  const rowDest = placeKey(row.dest_zh || row.dest_en);
+  // A swapped name still identifies the route, but the same direction must win.
+  // 962 inbound is published twice: 36 stops / 126 min, and the 掃管笏 pattern.
+  if (orig && rowOrig && orig === rowOrig) score += 3;
+  else if (orig && (rowOrig === orig || rowDest === orig || placeKey(row.orig_en) === orig || placeKey(row.dest_zh) === orig || placeKey(row.dest_en) === orig)) score += 1;
+  if (dest && rowDest && dest === rowDest) score += 3;
+  else if (dest && (rowDest === dest || rowOrig === dest || placeKey(row.dest_en) === dest || placeKey(row.orig_zh) === dest || placeKey(row.orig_en) === dest)) score += 1;
+  const stops = Number(route?.stop_count);
+  const rowStops = Number(row.stop_count);
+  if (stops > 0 && rowStops > 0) {
+    const diff = Math.abs(stops - rowStops);
+    if (diff === 0) score += 4;
+    else if (diff <= 2) score += 2;
+  }
   return score;
 }
 
@@ -112,9 +125,12 @@ export function lookupFare(fareIndex, route) {
   if (!rows?.length) return null;
   let best = rows[0];
   let bestScore = -1;
+  const stops = Number(route?.stop_count);
   for (const row of rows) {
     const score = scoreFare(row, route);
-    if (score > bestScore) {
+    const closer = stops > 0 && Number(row.stop_count) > 0 && Number(best?.stop_count) > 0
+      && Math.abs(stops - Number(row.stop_count)) < Math.abs(stops - Number(best.stop_count));
+    if (score > bestScore || (score === bestScore && closer)) {
       best = row;
       bestScore = score;
     }
@@ -180,10 +196,27 @@ export function fareFields(row, extra = {}) {
   };
 }
 
-export async function attachFaresToRoutes(routes) {
+function journeyTimesDiffer(fareIndex, route) {
+  const rows = fareIndex.get(norm(route?.route)) || [];
+  const times = new Set(rows.map((row) => row.journey_time_minutes).filter((value) => value != null));
+  return times.size > 1;
+}
+
+export async function attachFaresToRoutes(routes, opts = {}) {
   const fareIndex = await getFareIndex();
   if (!fareIndex.size) return routes;
-  return (routes || []).map((route) => ({ ...route, ...fareFields(lookupFare(fareIndex, route)) }));
+  const out = [];
+  for (const route of routes || []) {
+    let probe = route;
+    if (!route?.stop_count && typeof opts.stopCountFor === 'function' && journeyTimesDiffer(fareIndex, route)) {
+      const stopCount = await opts.stopCountFor(route);
+      if (stopCount) probe = { ...route, stop_count: stopCount, live_stop_count: stopCount };
+    }
+    const fields = fareFields(lookupFare(fareIndex, probe));
+    if (!probe.live_stop_count && journeyTimesDiffer(fareIndex, route)) fields.journey_time_minutes = null;
+    out.push({ ...probe, ...fields, live_stop_count: probe.live_stop_count || route.live_stop_count });
+  }
+  return out;
 }
 
 export async function attachFaresToItems(list) {

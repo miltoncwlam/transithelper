@@ -93,6 +93,8 @@ export default function StopMap({
       });
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
+        keepBuffer: 6,
+        updateWhenIdle: false,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
       }).addTo(map);
       const lat = Number(center?.[0]) || 22.3;

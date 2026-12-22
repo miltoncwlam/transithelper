@@ -315,9 +315,13 @@ export function parseHktWhen(value, dateYmd, timeHm) {
     const d = new Date(iso);
     return Number.isFinite(d.getTime()) ? d : null;
   }
-  const ymd = String(dateYmd || iso || '').slice(0, 10);
+  const dateFromIso = /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10) : '';
+  const ymdRaw = String(dateYmd || dateFromIso || '').slice(0, 10);
+  const ymd = /^\d{4}-\d{2}-\d{2}$/.test(ymdRaw)
+    ? ymdRaw
+    : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Hong_Kong', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const hm = String(timeHm || (/^\d{2}:\d{2}/.test(iso) ? iso : '08:00')).slice(0, 5);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return null;
+  if (!/^\d{2}:\d{2}$/.test(hm)) return null;
   const d = new Date(`${ymd}T${hm}:00+08:00`);
   return Number.isFinite(d.getTime()) ? d : null;
 }

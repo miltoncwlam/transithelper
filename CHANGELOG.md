@@ -6,9 +6,21 @@ Every user-visible change from the original HTML paste through today. Versions a
 - **y** — feature the user can see
 - **z** — fix, deploy, copy, CI
 
-Repo: [miltoncwlam/transithelper](https://github.com/miltoncwlam/transithelper). Checkout: `git checkout v2.4.0`. Current: **3.9.5**.
+Repo: [miltoncwlam/transithelper](https://github.com/miltoncwlam/transithelper). Checkout: `git checkout v2.4.0`. Current: **3.9.6**.
 
 The long TransitBuddy chat had **272 user messages**. System pings (“restart dev server”, “inform the user”) are not versions. Every real request that landed in code is below, including work that was later squashed into one git commit.
+
+---
+
+## 3.9.6 — 2026-12-22
+
+### Fixed
+- **路線規劃 only offered 尖沙咀碼頭,海港城, and 尖沙咀碼頭總站 found nothing.** Search now treats 總站 as the same terminus name, so 尖沙咀碼頭總站 finds the KMB poles named 尖沙咀碼頭,海港城. The Citybus pole 尖沙咀 (天星碼頭) sits about 16 m from those KMB poles and is added to the same destination. 采頤花園 → 尖沙咀碼頭 uses that terminus for 1A.
+- **規劃 returned 這段時間沒有編定班次可估計 when the date was missing.** A time such as 21:30 with no date is now read as today in Hong Kong, instead of being treated as an incomplete trip.
+- **Planner said 步行約 1 分鐘到采頤花園.** That walk is from the chosen start to the boarding stop. The line now names the boarding stop, for example 東九龍總區警察總部 on 5A.
+- **城巴 962 inbound showed 約 126 分鐘.** The live inbound list goes via 掃管笏 and has 41 stops. The published matching pattern is $24.2 and 136 minutes. Arrivals now uses that live stop count when two Transport Department times exist. Outbound stays $24.2 and 126 minutes. If the Citybus stop list is unavailable, the journey time is left blank instead of showing the other pattern’s 126 minutes.
+- **Homepage route count could stay on the first partial directory.** `/api/kmb/routes` now waits for the full route list, including minibus codes, before the ready count is shown. A saved directory that has minibus stops but no KMB stops is ignored, so a failed KMB load cannot leave the planner with only minibus poles.
+- **Map zoom left a blank white gap while the next tiles loaded.** The map keeps a wider tile buffer and uses a street-coloured background until the OpenStreetMap tiles arrive. On a desktop connection the tiles came back after zoom. A phone connection was not tested.
 
 ---
 

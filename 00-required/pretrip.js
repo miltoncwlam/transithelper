@@ -9,6 +9,7 @@ import {
   shortlistJourneyPaths,
   walkMinutesTo
 } from './journey.js';
+import { citybusPolesAtPlaces, citybusPolesNearPlaces } from './citybus.js';
 import { expandNearbyDiverse, namedStop, nearestStops, stopPlaceKey } from './kmb.js';
 import { lookupStopMap } from './stopName.js';
 import { estimateRideMs, metresBetween, namedDest, routeStops, walkMs } from './transfer.js';
@@ -176,6 +177,20 @@ export async function planPretrip(cache, stopMap, allStops, routes, body, opts =
     // so 旺角站 → 大埔中心 came back as a detour with no direct.
     originStops = uniqStops(expandNearbyDiverse(originStops, allStops, radius + 40, 32, 3));
     destStops = uniqStops(expandNearbyDiverse(destStops, allStops, radius + 40, 32, 3));
+    if (cache) {
+      const extra = await citybusPolesAtPlaces(cache, routes, seedOriginStops, seedDestStops, {
+        radius: radius + 40,
+        stopMap
+      }).catch(() => null);
+      originStops = uniqStops([...originStops, ...(extra?.origin || [])]);
+      destStops = uniqStops([...destStops, ...(extra?.dest || [])]);
+      const [originNear, destNear] = await Promise.all([
+        citybusPolesNearPlaces(cache, routes, seedOriginStops, { radius: radius + 40 }).catch(() => []),
+        citybusPolesNearPlaces(cache, routes, seedDestStops, { radius: radius + 40 }).catch(() => [])
+      ]);
+      originStops = uniqStops([...originStops, ...originNear]);
+      destStops = uniqStops([...destStops, ...destNear]);
+    }
   }
   if (!originStops.length || !destStops.length) {
     return { options: [], emptyReason: 'incomplete', observedOnly: false };

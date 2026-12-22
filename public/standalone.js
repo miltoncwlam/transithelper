@@ -1397,6 +1397,52 @@
     }
   }
 
+  function stopQueryKey(value) {
+    return String(value || '').normalize('NFKC').toLowerCase()
+      .replace(/巴士總站|總站|bus terminus|terminus/g, '')
+      .replace(/[\s–—_.,'"()-]+/g, '');
+  }
+
+  function stopMatchesQuery(stop, query) {
+    const q = stopQueryKey(query);
+    if (q.length < 2) return false;
+    return [stop?.name_tc, stop?.name_en].map(stopQueryKey).some((name) => {
+      if (!name) return false;
+      if (name.includes(q)) return true;
+      if (!q.endsWith('碼頭') || q.length < 4) return false;
+      const place = q.slice(0, -2);
+      return place.length >= 2 && name.includes(place) && name.includes('碼頭');
+    });
+  }
+
+  function metresBetween(a, b) {
+    const lat1 = Number(a?.lat);
+    const lng1 = Number(a?.long ?? a?.lng);
+    const lat2 = Number(b?.lat);
+    const lng2 = Number(b?.long ?? b?.lng);
+    if (![lat1, lng1, lat2, lng2].every(Number.isFinite)) return Infinity;
+    return Math.hypot((lat1 - lat2) * 111000, (lng1 - lng2) * 102000);
+  }
+
+  function expandNearbyStops(seeds, allStops, radius = 120) {
+    const out = [];
+    const seen = new Set();
+    const add = (stop) => {
+      if (!stop?.stop) return;
+      const key = `${String(stop.co || 'KMB').toUpperCase()}:${stop.stop}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push(stop);
+    };
+    for (const seed of seeds || []) add(seed);
+    for (const seed of seeds || []) {
+      for (const stop of allStops || []) {
+        if (metresBetween(seed, stop) <= radius) add(stop);
+      }
+    }
+    return out;
+  }
+
   function groups(rows) {
     const m = new Map();
     rows.forEach((x) => {
@@ -1404,7 +1450,25 @@
       if (!m.has(k)) m.set(k, { stops: [] });
       m.get(k).stops.push(x);
     });
-    return [...m.values()].map((g) => ({ ...g, label: areaName(g.stops[0]) }));
+    const merged = [];
+    for (const group of m.values()) {
+      const host = merged.find((item) => item.stops.some((stop) => group.stops.some((other) => {
+        if (metresBetween(stop, other) > 120) return false;
+        const left = stopQueryKey(stop.name_tc || stop.name_en);
+        const right = stopQueryKey(other.name_tc || other.name_en);
+        if (!left || !right) return false;
+        if (left === right) return true;
+        const shorter = left.length <= right.length ? left : right;
+        const longer = left.length <= right.length ? right : left;
+        if (shorter.length >= 4 && longer.includes(shorter)) return true;
+        let i = 0;
+        while (i < shorter.length && left[i] === right[i]) i += 1;
+        return i >= 3 && (left.includes('碼頭') || right.includes('碼頭'));
+      })));
+      if (host) host.stops.push(...group.stops);
+      else merged.push({ stops: [...group.stops] });
+    }
+    return merged.map((g) => ({ ...g, label: areaName(g.stops[0]) }));
   }
 
   function matchBusServices(r) {
@@ -1977,9 +2041,7 @@
     const seen = new Set((S.stops || []).map((x) => x.stop));
     const extra = [...S.map.values()].filter((x) => x.stop && !seen.has(x.stop));
     const pool = [...(S.stops || []), ...extra];
-    const g = groups(pool.filter((x) => q.length > 1 && (
-      (x.name_en || '').toLowerCase().includes(q) || (x.name_tc || '').includes(q)
-    ))).slice(0, 40);
+    const g = groups(expandNearbyStops(pool.filter((x) => stopMatchesQuery(x, q)), pool, 120)).slice(0, 40);
     S.dg = g;
     put('destinationResults', g.map((x, i) => `<button class="item choice" data-i="${i}">${esc(x.label)}</button>`).join('') || `<p class="muted">${esc(t('noStops'))}</p>`);
     $('destinationResults').querySelectorAll('button').forEach((b) => {

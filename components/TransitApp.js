@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { API_BASE, LOCAL_CONNECTION_REFUSED, SHOW_LOCAL_DEV_HINT } from '@/lib/apiBase.js';
 import { I18N } from '../lib/i18n.js';
 import { directoryKeep } from '../lib/routeSearch.js';
+import { expandNearbyStops, groupStopPlaces, stopMatchesQuery } from '../lib/stopSearch.js';
 import { pickFollowedTrain, publicMtrLines } from '../00-required/mtr.js';
 import { LRT_TERMINI } from '../00-required/lightrail.js';
 import { mtrLineColor } from '../lib/mtrColors.js';
@@ -370,6 +371,7 @@ export default function TransitApp() {
   const selectedConnectionRef = useRef(null);
   const chosenDirectRef = useRef(null);
   const stopsLoad = useRef(null);
+  const placePoleTicket = useRef(0);
   const catchUpSeq = useRef(0);
   const catchUpQueryRef = useRef(null);
   const arrivalLockRef = useRef(null);
@@ -516,6 +518,15 @@ export default function TransitApp() {
           if (!res.ok) throw new Error(json.error || 'fail');
           const next = json.data || [];
           setStops(next);
+          if (!next.some((stop) => stop.co === 'CTB')) {
+            setTimeout(async () => {
+              try {
+                const again = await fetch(`${API_BASE}/api/kmb/stops`, { cache: 'no-store', headers });
+                const body = await again.json().catch(() => ({}));
+                if (again.ok && (body.data || []).some((stop) => stop.co === 'CTB')) setStops(body.data);
+              } catch {}
+            }, 8000);
+          }
           return next;
         } finally {
           clearTimeout(kill);
@@ -528,14 +539,11 @@ export default function TransitApp() {
     return stopsLoad.current;
   }
 
-  function groups(rows) {
-    const m = new Map();
-    rows.forEach((x) => {
-      const k = areaKey(x);
-      if (!m.has(k)) m.set(k, { stops: [] });
-      m.get(k).stops.push(x);
+  function groups(rows, query = '') {
+    return groupStopPlaces(rows, areaKey).map((g) => {
+      const named = query ? g.stops.find((stop) => stopMatchesQuery(stop, query)) : null;
+      return { ...g, label: areaName(named || g.stops[0]) };
     });
-    return [...m.values()].map((g) => ({ ...g, label: areaName(g.stops[0]) }));
   }
 
   async function fetchStops(s) {
@@ -1060,11 +1068,37 @@ export default function TransitApp() {
   }, [api, lang]);
 
   function searchPlaces(q, setter) {
-    const query = q.trim().toLowerCase();
-    const g = groups(stops.filter((x) => query.length > 1 && (
-      (x.name_en || '').toLowerCase().includes(query) || (x.name_tc || '').includes(query)
-    ))).slice(0, 40);
+    const query = q.trim();
+    const matched = stops.filter((x) => stopMatchesQuery(x, query));
+    const g = groups(expandNearbyStops(matched, stops, 120), query).slice(0, 40);
     setter(g);
+    if (query.length < 2 || !matched.length) return;
+    const ticket = (placePoleTicket.current += 1);
+    const seeds = matched.slice(0, 12).map((stop) => ({ co: stop.co || 'KMB', stop: stop.stop }));
+    fetch(`${API_BASE}/api/place-poles`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Device-Id': deviceId() },
+      body: JSON.stringify({ stops: seeds })
+    }).then((res) => res.json()).then((json) => {
+      if (ticket !== placePoleTicket.current) return;
+      const extra = json.data || [];
+      if (!extra.length) return;
+      setStops((prev) => {
+        const seen = new Set(prev.map((stop) => `${String(stop.co || 'KMB').toUpperCase()}:${stop.stop}`));
+        const added = [];
+        for (const stop of extra) {
+          const key = `${String(stop.co || 'KMB').toUpperCase()}:${stop.stop}`;
+          if (!stop?.stop || seen.has(key)) continue;
+          seen.add(key);
+          added.push(stop);
+        }
+        if (!added.length) return prev;
+        const next = [...prev, ...added];
+        const again = next.filter((stop) => stopMatchesQuery(stop, query));
+        setter(groups(expandNearbyStops(again.length ? again : matched, next, 120), query).slice(0, 40));
+        return next;
+      });
+    }).catch(() => {});
   }
 
   function searchDest(q) {
@@ -1818,7 +1852,7 @@ export default function TransitApp() {
   }
 
   function journeyWalkBits(option, originLabel) {
-    const originName = originLabel || stopPlaceLabel(option.from);
+    const boardName = stopPlaceLabel(option.from) || originLabel;
     const boardWalkMins = option.boardWalkMinutes || 0;
     const destWalkMins = option.destWalkMinutes || (option.kind === 'direct' && option.walkMinutes && !option.boardWalkMinutes ? option.walkMinutes : 0);
     const xferWalk = option.kind === 'transfer' ? (option.walkMinutes || 0) : 0;
@@ -1830,7 +1864,7 @@ export default function TransitApp() {
         {option.kind === 'transfer' ? <div className="muted">{t('journeyChangeAt', stopPlaceLabel(option.from))}</div> : null}
         {waitMins != null ? <div className="muted">{t('waitAfter', waitMins)}</div> : null}
         {xferWalk ? <div className="muted">{t('walkMins', xferWalk)}</div> : null}
-        {boardWalkMins ? <div className="muted">{t('boardWalkMins', boardWalkMins, originName)}</div> : null}
+        {boardWalkMins ? <div className="muted">{t('boardWalkMins', boardWalkMins, boardName)}</div> : null}
         {destWalkMins ? <div className="muted">{t('destWalkMins', destWalkMins)}</div> : null}
       </>
     );
@@ -2208,6 +2242,17 @@ export default function TransitApp() {
             setRoutes(nextRoutes);
             setDirCount(nextRoutes.length ? nextRoutes.length : -1);
             setOffline(false);
+            setTimeout(async () => {
+              if (cancelled) return;
+              try {
+                const again = await pull('/api/kmb/routes', 25000);
+                const refreshed = again.data || [];
+                if (!cancelled && refreshed.length > nextRoutes.length) {
+                  setRoutes(refreshed);
+                  setDirCount(refreshed.length);
+                }
+              } catch {}
+            }, 4000);
             return;
           } catch (error) {
             lastError = error;
@@ -2924,7 +2969,8 @@ export default function TransitApp() {
                   {fareNote({
                     ...arrivalService,
                     section_fare_hkd: terminusFareForGroup(arrivalFares, arrivalGroups[+arrivalStopIndex]) ?? arrivalFares?.section_fare_hkd ?? arrivalService?.section_fare_hkd,
-                    full_fare_hkd: arrivalFares?.full_fare_hkd ?? arrivalService?.full_fare_hkd
+                    full_fare_hkd: arrivalFares?.full_fare_hkd ?? arrivalService?.full_fare_hkd,
+                    journey_time_minutes: arrivalFares?.journey_time_minutes ?? arrivalService?.journey_time_minutes
                   }, { hideScheduled: !!(arrivalTimes?.destLabel && arrivalTimes?.trips?.some((row) => row.rideMinutes > 0)) })}
                   {etaList(arrivalTimes, {
                     fetchStops: true,
